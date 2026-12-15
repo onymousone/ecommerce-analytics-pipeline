@@ -125,7 +125,7 @@ The warehouse is a single DuckDB file at `warehouse/olist.duckdb`, so there is n
 | [CI](.github/workflows/ci.yml) | every push and pull request to `main` | Ingests the data, runs `dbt build`, and fails on any test error |
 | [Scheduled build](.github/workflows/scheduled_build.yml) | Mondays 06:17 UTC, or on demand | Full rebuild and tests, Parquet export, run results saved as an artifact, documentation site published to GitHub Pages |
 
-The raw data is cached between runs, so Kaggle is only called when the cache is empty.
+The Olist dataset is a fixed snapshot, so the weekly run doesn't bring in new orders. It shows the pipeline running unattended from a clean machine, with every test passing and the docs republished, the same way it would run on a schedule against live data. The raw data is cached between runs, so Kaggle is only called when the cache is empty.
 
 ## Outputs
 
