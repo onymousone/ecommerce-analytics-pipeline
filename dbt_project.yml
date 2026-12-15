@@ -1,0 +1,36 @@
+name: ecommerce_analytics
+version: "1.0.0"
+profile: ecommerce_analytics
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Payments and order totals within this many BRL count as reconciled.
+  reconciliation_tolerance_brl: 1.00
+  # Warn if more than this share of delivered orders fail to reconcile.
+  max_mismatch_pct: 2.0
+  # Calendar range for dim_date (covers the full order history).
+  date_spine_start: "2016-01-01"
+  date_spine_end: "2019-01-01"
+  # Orders in these statuses never became a sale.
+  non_sale_statuses: ["canceled", "unavailable"]
+
+models:
+  ecommerce_analytics:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+data_tests:
+  ecommerce_analytics:
+    +store_failures: false

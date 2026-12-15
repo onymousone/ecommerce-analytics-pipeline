@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Data (downloaded and rebuilt by scripts/ingest.py)
+data/raw/
+warehouse/
+
+# dbt
+target/
+dbt_packages/
+logs/
+.user.yml
+
+# Local tooling and secrets
+.env
+kaggle.json
+.vscode/
+.idea/
