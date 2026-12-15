@@ -1,0 +1,211 @@
+models:
+  - name: stg_olist__orders
+    description: "Orders with typed timestamps. Grain: one row per order_id."
+    columns:
+      - name: order_id
+        description: Unique order identifier.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Per-order customer key.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_olist__customers')
+                field: customer_id
+      - name: order_status
+        description: Current order status.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+      - name: purchased_at
+        description: When the order was placed (local Brazil time; the source has no time zone).
+        data_tests: [not_null]
+      - name: approved_at
+        description: When payment was approved.
+      - name: delivered_to_carrier_at
+        description: When the seller handed the order to the carrier.
+      - name: delivered_to_customer_at
+        description: When the customer received the order. Missing for some delivered orders.
+      - name: estimated_delivery_date
+        description: Delivery date promised at purchase.
+
+  - name: stg_olist__order_items
+    description: "Order line items with typed amounts. Grain: one row per order_id + order_item_id."
+    columns:
+      - name: order_item_key
+        description: Surrogate key built from order_id and order_item_id.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Order the item belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_olist__orders')
+                field: order_id
+      - name: order_item_id
+        description: Sequence number of the item within the order.
+      - name: product_id
+        description: Product sold.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_olist__products')
+                field: product_id
+      - name: seller_id
+        description: Seller who fulfilled the item.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_olist__sellers')
+                field: seller_id
+      - name: shipping_limit_at
+        description: Deadline for the seller to hand the item to the carrier.
+      - name: price
+        description: Item price (BRL).
+      - name: freight_value
+        description: Freight charged for the item (BRL).
+
+  - name: stg_olist__payments
+    description: "Order payments with typed amounts. Grain: one row per order_id + payment_sequential."
+    columns:
+      - name: payment_key
+        description: Surrogate key built from order_id and payment_sequential.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Order the payment belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_olist__orders')
+                field: order_id
+      - name: payment_sequential
+        description: Sequence number when an order uses several payment methods.
+      - name: payment_type
+        description: Payment method. "not_defined" appears on a handful of zero-value payments.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: payment_installments
+        description: Number of installments chosen.
+      - name: payment_value
+        description: Amount paid (BRL).
+
+  - name: stg_olist__reviews
+    description: >
+      Customer reviews, deduplicated to the latest review per order (by answer
+      time, then creation time). Grain: one row per order_id.
+    columns:
+      - name: order_id
+        description: Order being reviewed.
+        data_tests: [unique, not_null]
+      - name: review_id
+        description: Review identifier. Not unique in the source, so not used as a key.
+      - name: review_score
+        description: Score from 1 (worst) to 5 (best).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: review_comment_title
+        description: Optional review title (Portuguese).
+      - name: review_comment_message
+        description: Optional review text (Portuguese).
+      - name: review_created_at
+        description: When the satisfaction survey was sent.
+      - name: review_answered_at
+        description: When the customer answered the survey.
+      - name: reviews_for_order
+        description: How many reviews the source had for this order before deduplication.
+
+  - name: stg_olist__customers
+    description: >
+      Customer records. Olist creates a new customer_id for every order;
+      customer_unique_id identifies the person. Grain: one row per customer_id.
+    columns:
+      - name: customer_id
+        description: Per-order customer key.
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: Identifies the same person across orders.
+        data_tests: [not_null]
+      - name: zip_code_prefix
+        description: First five digits of the zip code, left-padded with zeros.
+      - name: city
+        description: Customer city.
+      - name: state
+        description: Customer state (two-letter code).
+
+  - name: stg_olist__sellers
+    description: "Sellers. Grain: one row per seller_id."
+    columns:
+      - name: seller_id
+        description: Unique seller identifier.
+        data_tests: [unique, not_null]
+      - name: zip_code_prefix
+        description: First five digits of the zip code, left-padded with zeros.
+      - name: city
+        description: Seller city.
+      - name: state
+        description: Seller state (two-letter code).
+
+  - name: stg_olist__products
+    description: "Products with typed attributes and corrected column names. Grain: one row per product_id."
+    columns:
+      - name: product_id
+        description: Unique product identifier.
+        data_tests: [unique, not_null]
+      - name: category_name_portuguese
+        description: Category name in Portuguese. Null for some products.
+      - name: product_name_length
+        description: Character length of the product name.
+      - name: product_description_length
+        description: Character length of the product description.
+      - name: photo_count
+        description: Number of product photos.
+      - name: weight_g
+        description: Weight in grams.
+      - name: length_cm
+        description: Length in centimeters.
+      - name: height_cm
+        description: Height in centimeters.
+      - name: width_cm
+        description: Width in centimeters.
+
+  - name: stg_olist__category_translation
+    description: "Portuguese to English category names. Grain: one row per Portuguese category name."
+    columns:
+      - name: category_name_portuguese
+        description: Category name in Portuguese.
+        data_tests: [unique, not_null]
+      - name: category_name_english
+        description: Category name in English.
+        data_tests: [not_null]
+
+  - name: stg_olist__geolocation
+    description: >
+      One point per zip code prefix: average coordinates of the source points
+      inside Brazil, with the most common city and state (ties broken
+      alphabetically). Grain: one row per zip_code_prefix.
+    columns:
+      - name: zip_code_prefix
+        description: First five digits of a zip code.
+        data_tests: [unique, not_null]
+      - name: latitude
+        description: Average latitude.
+      - name: longitude
+        description: Average longitude.
+      - name: city
+        description: Most common city name for the prefix.
+      - name: state
+        description: State paired with the most common city.
+      - name: source_points
+        description: Number of source rows averaged.

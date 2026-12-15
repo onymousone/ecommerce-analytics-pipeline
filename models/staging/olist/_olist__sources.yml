@@ -1,0 +1,147 @@
+sources:
+  - name: olist
+    description: >
+      Raw Olist Brazilian e-commerce data (Kaggle: olistbr/brazilian-ecommerce),
+      loaded by scripts/ingest.py. Every column is stored as text; typing happens
+      in the staging models.
+    schema: raw
+    tables:
+      - name: orders
+        description: One row per order, with its status and lifecycle timestamps.
+        columns:
+          - name: order_id
+            description: Unique order identifier.
+          - name: customer_id
+            description: Customer key for this order. Olist issues a new customer_id per order.
+          - name: order_status
+            description: Current order status (delivered, shipped, canceled, ...).
+          - name: order_purchase_timestamp
+            description: When the order was placed.
+          - name: order_approved_at
+            description: When payment was approved.
+          - name: order_delivered_carrier_date
+            description: When the seller handed the order to the carrier.
+          - name: order_delivered_customer_date
+            description: When the customer received the order.
+          - name: order_estimated_delivery_date
+            description: Delivery date promised to the customer at purchase.
+
+      - name: order_items
+        description: One row per item within an order.
+        columns:
+          - name: order_id
+            description: Order the item belongs to.
+          - name: order_item_id
+            description: Sequence number of the item within the order (1, 2, 3, ...).
+          - name: product_id
+            description: Product sold.
+          - name: seller_id
+            description: Seller who fulfilled the item.
+          - name: shipping_limit_date
+            description: Deadline for the seller to hand the item to the carrier.
+          - name: price
+            description: Item price in BRL.
+          - name: freight_value
+            description: Freight charged for the item in BRL.
+
+      - name: order_payments
+        description: One row per payment method used on an order.
+        columns:
+          - name: order_id
+            description: Order the payment belongs to.
+          - name: payment_sequential
+            description: Sequence number when an order uses more than one payment method.
+          - name: payment_type
+            description: Payment method (credit_card, boleto, voucher, debit_card).
+          - name: payment_installments
+            description: Number of installments chosen.
+          - name: payment_value
+            description: Amount paid in BRL.
+
+      - name: order_reviews
+        description: Customer reviews. Some orders have more than one review, and some review_ids repeat.
+        columns:
+          - name: review_id
+            description: Review identifier (not unique in the source).
+          - name: order_id
+            description: Order being reviewed.
+          - name: review_score
+            description: Score from 1 to 5.
+          - name: review_comment_title
+            description: Optional review title (Portuguese).
+          - name: review_comment_message
+            description: Optional review text (Portuguese).
+          - name: review_creation_date
+            description: When the satisfaction survey was sent.
+          - name: review_answer_timestamp
+            description: When the customer answered the survey.
+
+      - name: customers
+        description: One row per customer_id, which is per order. customer_unique_id identifies the person.
+        columns:
+          - name: customer_id
+            description: Per-order customer key; joins to orders.
+          - name: customer_unique_id
+            description: Identifies the same person across orders.
+          - name: customer_zip_code_prefix
+            description: First five digits of the customer's zip code.
+          - name: customer_city
+            description: Customer city.
+          - name: customer_state
+            description: Customer state (two-letter code).
+
+      - name: sellers
+        description: One row per seller.
+        columns:
+          - name: seller_id
+            description: Unique seller identifier.
+          - name: seller_zip_code_prefix
+            description: First five digits of the seller's zip code.
+          - name: seller_city
+            description: Seller city.
+          - name: seller_state
+            description: Seller state (two-letter code).
+
+      - name: products
+        description: One row per product. Some products have no category.
+        columns:
+          - name: product_id
+            description: Unique product identifier.
+          - name: product_category_name
+            description: Category name in Portuguese.
+          - name: product_name_lenght
+            description: Character length of the product name (column name misspelled in the source).
+          - name: product_description_lenght
+            description: Character length of the description (column name misspelled in the source).
+          - name: product_photos_qty
+            description: Number of product photos.
+          - name: product_weight_g
+            description: Weight in grams.
+          - name: product_length_cm
+            description: Length in centimeters.
+          - name: product_height_cm
+            description: Height in centimeters.
+          - name: product_width_cm
+            description: Width in centimeters.
+
+      - name: geolocation
+        description: Zip code prefix coordinates. Many rows per prefix, and some points fall outside Brazil.
+        columns:
+          - name: geolocation_zip_code_prefix
+            description: First five digits of a zip code.
+          - name: geolocation_lat
+            description: Latitude.
+          - name: geolocation_lng
+            description: Longitude.
+          - name: geolocation_city
+            description: City name.
+          - name: geolocation_state
+            description: State (two-letter code).
+
+      - name: product_category_name_translation
+        description: Portuguese to English category names. A few categories are missing.
+        columns:
+          - name: product_category_name
+            description: Category name in Portuguese.
+          - name: product_category_name_english
+            description: Category name in English.
