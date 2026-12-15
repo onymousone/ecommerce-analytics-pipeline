@@ -1,0 +1,232 @@
+models:
+  - name: rpt_sales_monthly
+    description: >
+      Monthly order revenue by customer state, for sale orders only. Counts
+      and amounts are additive; recalculate average_order_value as
+      order_revenue / order_count after any rollup. Grain: one row per
+      month_start_date + customer_state.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start_date, customer_state]
+    columns:
+      - name: month_start_date
+        description: First day of the purchase month.
+        data_tests: [not_null]
+      - name: customer_state
+        description: Delivery state of the order.
+        data_tests: [not_null]
+      - name: order_count
+        description: Sale orders placed in the month.
+      - name: customer_count
+        description: Distinct customers who ordered in the month (not additive across months or states).
+      - name: repeat_order_count
+        description: Orders that were not the customer's first order.
+      - name: item_count
+        description: Items across those orders.
+      - name: items_subtotal
+        description: Sum of item prices (BRL).
+      - name: freight_total
+        description: Sum of freight (BRL).
+      - name: order_revenue
+        description: Items subtotal plus freight (BRL). The revenue figure used across all reporting.
+      - name: average_order_value
+        description: order_revenue / order_count for this row.
+      - name: is_reporting_month
+        description: True for months with complete order volume (January 2017 to August 2018).
+
+  - name: rpt_category_monthly
+    description: >
+      Monthly item revenue by product category, built from order lines.
+      order_count counts orders containing the category, so it does not sum
+      to total orders. Grain: one row per month_start_date + category.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start_date, category]
+    columns:
+      - name: month_start_date
+        description: First day of the purchase month.
+        data_tests: [not_null]
+      - name: category
+        description: English product category.
+        data_tests: [not_null]
+      - name: item_count
+        description: Items sold.
+      - name: order_count
+        description: Orders containing at least one item in the category.
+      - name: seller_count
+        description: Distinct sellers with sales in the category.
+      - name: item_revenue
+        description: Sum of item prices (BRL, excludes freight).
+      - name: freight_total
+        description: Sum of freight on those items (BRL).
+      - name: average_item_price
+        description: item_revenue / item_count.
+      - name: reviewed_item_count
+        description: Items whose order has a review score.
+      - name: review_score_sum
+        description: Sum of review scores across reviewed items.
+      - name: average_review_score
+        description: review_score_sum / reviewed_item_count.
+      - name: is_reporting_month
+        description: True for months with complete order volume.
+
+  - name: rpt_delivery_performance
+    description: >
+      Delivery speed, lateness and review scores for delivered orders, by
+      month and customer state. Each average has its sum and count beside it
+      so it can be recalculated at any rollup level. Grain: one row per
+      month_start_date + customer_state.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start_date, customer_state]
+    columns:
+      - name: month_start_date
+        description: First day of the purchase month.
+        data_tests: [not_null]
+      - name: customer_state
+        description: Delivery state.
+        data_tests: [not_null]
+      - name: delivered_order_count
+        description: Orders delivered with a recorded delivery date.
+      - name: late_order_count
+        description: Delivered after the promised date.
+      - name: late_rate
+        description: late_order_count / delivered_order_count.
+      - name: days_to_deliver_sum
+        description: Sum of days from purchase to delivery.
+      - name: average_days_to_deliver
+        description: days_to_deliver_sum / delivered_order_count.
+      - name: days_vs_estimate_sum
+        description: Sum of (delivery date minus promised date) in days.
+      - name: average_days_vs_estimate
+        description: Average days early (negative) or late (positive) against the promise.
+      - name: on_time_reviewed_count
+        description: On-time orders with a review score.
+      - name: on_time_review_score_sum
+        description: Sum of review scores on on-time orders.
+      - name: average_review_on_time
+        description: Average review score for on-time orders.
+      - name: late_reviewed_count
+        description: Late orders with a review score.
+      - name: late_review_score_sum
+        description: Sum of review scores on late orders.
+      - name: average_review_late
+        description: Average review score for late orders.
+      - name: is_reporting_month
+        description: True for months with complete order volume.
+
+  - name: rpt_customer_cohorts
+    description: >
+      Customer retention by acquisition cohort. The cohort is the month of a
+      customer's first sale order; each row shows the share of that cohort
+      ordering again a given number of months later. Grain: one row per
+      cohort_month + months_since_first_order.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [cohort_month, months_since_first_order]
+    columns:
+      - name: cohort_month
+        description: Month of the customer's first sale order.
+        data_tests: [not_null]
+      - name: months_since_first_order
+        description: Months between the cohort month and the order month (0 = first month).
+        data_tests: [not_null]
+      - name: cohort_size
+        description: Customers whose first sale order was in the cohort month.
+      - name: active_customer_count
+        description: Cohort customers who placed a sale order in this month.
+      - name: retention_rate
+        description: active_customer_count / cohort_size.
+      - name: order_count
+        description: Sale orders from the cohort in this month.
+      - name: order_revenue
+        description: Revenue from those orders (BRL).
+      - name: is_reporting_cohort
+        description: True for cohorts that started in a month with complete order volume.
+
+  - name: rpt_seller_scorecard
+    description: >
+      One row per seller with at least one sale: revenue rank and share,
+      primary category, delivery and review metrics, and quality flags.
+      Flags only apply to sellers with at least var('scorecard_min_orders')
+      orders. Grain: one row per seller_id.
+    columns:
+      - name: seller_id
+        description: Seller identifier.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_id
+      - name: city
+        description: Seller city.
+      - name: state
+        description: Seller state.
+      - name: first_sale_date
+        description: Date of the first sale.
+      - name: last_sale_date
+        description: Date of the most recent sale.
+      - name: order_count
+        description: Distinct sale orders with this seller's items.
+      - name: item_count
+        description: Items sold.
+      - name: category_count
+        description: Distinct categories sold.
+      - name: primary_category
+        description: Category with the most revenue for the seller.
+      - name: revenue
+        description: Sum of item prices on sale orders (BRL).
+      - name: freight_total
+        description: Freight on those items (BRL).
+      - name: avg_review_score
+        description: Average review score on orders with this seller's items.
+      - name: delivered_order_count
+        description: Orders with a recorded delivery date.
+      - name: late_order_count
+        description: Delivered orders that arrived late.
+      - name: late_delivery_rate
+        description: late_order_count / delivered_order_count.
+      - name: revenue_rank
+        description: Rank by revenue across sellers (1 = highest).
+      - name: revenue_share
+        description: Share of total seller revenue.
+      - name: has_enough_orders
+        description: At least var('scorecard_min_orders') orders, so quality flags apply.
+      - name: is_low_rated
+        description: Average review below var('scorecard_low_review_score').
+      - name: is_often_late
+        description: Late delivery rate above var('scorecard_high_late_rate').
+      - name: revenue_tier
+        description: "'top 10%', 'top 50%' or 'bottom 50%' of sellers by revenue."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["top 10%", "top 50%", "bottom 50%"]
+
+  - name: rpt_data_quality_summary
+    description: >
+      One row per data quality check: what it looks for, how many records it
+      affects and how the pipeline handles them. Rebuilt on every run.
+      Grain: one row per check_name.
+    columns:
+      - name: check_name
+        description: Short identifier for the check.
+        data_tests: [unique, not_null]
+      - name: check_description
+        description: What the check looks for.
+      - name: affected_records
+        description: Records the check flags.
+      - name: total_records
+        description: Records the check examined.
+      - name: affected_pct
+        description: affected_records as a percentage of total_records.
+      - name: handling
+        description: How the pipeline treats the affected records.
+      - name: checked_at
+        description: When the table was built.

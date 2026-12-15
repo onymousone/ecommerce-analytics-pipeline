@@ -18,6 +18,14 @@ vars:
   date_spine_end: "2019-01-01"
   # Orders in these statuses never became a sale.
   non_sale_statuses: ["canceled", "unavailable"]
+  # First and last months with complete order volume. Months outside this
+  # window have only a handful of orders and are flagged in reporting tables.
+  reporting_first_month: "2017-01-01"
+  reporting_last_month: "2018-08-01"
+  # Seller scorecard thresholds.
+  scorecard_min_orders: 10
+  scorecard_low_review_score: 3.5
+  scorecard_high_late_rate: 0.15
 
 models:
   ecommerce_analytics:
