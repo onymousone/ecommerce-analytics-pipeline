@@ -1,4 +1,4 @@
-"""Export the mart tables to Parquet for the Power BI and Streamlit projects.
+"""Export the mart and reporting tables to Parquet for Power BI and Streamlit.
 
 Writes one file per mart to exports/<model>.parquet and prints row counts.
 Run after `dbt build`.
@@ -27,6 +27,12 @@ MARTS = [
     "dim_products",
     "dim_date",
     "dq_order_reconciliation",
+    "rpt_sales_monthly",
+    "rpt_category_monthly",
+    "rpt_delivery_performance",
+    "rpt_customer_cohorts",
+    "rpt_seller_scorecard",
+    "rpt_data_quality_summary",
 ]
 
 
