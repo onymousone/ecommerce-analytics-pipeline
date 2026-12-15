@@ -3,7 +3,7 @@
 [![CI](https://github.com/onymousone/ecommerce-analytics-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/onymousone/ecommerce-analytics-pipeline/actions/workflows/ci.yml)
 [![Scheduled build](https://github.com/onymousone/ecommerce-analytics-pipeline/actions/workflows/scheduled_build.yml/badge.svg)](https://github.com/onymousone/ecommerce-analytics-pipeline/actions/workflows/scheduled_build.yml)
 
-An automated ELT pipeline that turns nine raw e-commerce CSV files (about 1.5 million rows) into tested, documented analytics tables. Python loads the raw data into DuckDB, dbt cleans and models it into a star schema, 73 data tests check it on every run, and GitHub Actions rebuilds everything weekly and publishes the documentation.
+An automated ELT pipeline that turns nine raw e-commerce CSV files (about 1.5 million rows) into tested, documented analytics tables. Python loads the raw data into DuckDB, dbt cleans and models it into a star schema and a reporting layer for BI tools, 93 data tests check it on every run, and GitHub Actions rebuilds everything weekly and publishes the documentation.
 
 The source is the public [Olist Brazilian e-commerce dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce): 99,441 orders placed between September 2016 and October 2018 across a marketplace of 3,095 sellers.
 
@@ -19,8 +19,10 @@ flowchart LR
     D --> E[intermediate<br/>join + aggregate]
     E --> F[marts<br/>facts + dimensions]
     E --> G[quality<br/>reconciliation]
+    F --> K[reporting<br/>BI-ready aggregates]
+    G --> K
     F --> H[scripts/export_marts.py]
-    G --> H
+    K --> H
     H --> I[Parquet exports]
     I --> J[Power BI / Streamlit]
 ```
@@ -30,7 +32,8 @@ flowchart LR
 | `raw` | tables | CSVs loaded as text, untouched, with a `_loaded_at` timestamp |
 | `staging` | views | One model per source: rename, cast types, fix source typos, deduplicate |
 | `intermediate` | views | Order-level rollups of items and payments, joined into one enriched order record |
-| `marts` | tables | Fact and dimension tables for reporting, plus a data quality table |
+| `marts` | tables | Fact and dimension tables, plus a data quality table |
+| `reporting` | tables | Pre-aggregated tables that BI tools read directly, each tested to tie back to the facts |
 
 ## Business questions the marts answer
 
@@ -45,6 +48,7 @@ A few answers from the current build:
 - **Late deliveries drive bad reviews.** 6.8% of delivered orders arrived after the promised date. Those orders average a 2.27 review score, against 4.29 for orders that arrived on time.
 - **Repeat buyers are rare.** Only 2,888 of 96,096 customers (3.0%) placed more than one order that went through, which makes retention the clearest growth lever in this data.
 - **Delivery takes 12.5 days on average** from purchase to the customer's door.
+- **Revenue is concentrated.** The top 10% of sellers bring in 67.5% of item revenue.
 
 ## Lineage
 
@@ -66,6 +70,28 @@ How `fct_orders` is built from five raw tables:
 | `dim_date` | one row per day | Calendar attributes for time-series reporting |
 | `dq_order_reconciliation` | one row per order | Items + freight compared with payments, with a status for each order |
 
+### Reporting layer
+
+The reporting tables sit between the star schema and the dashboards. Each metric is defined once here, so a Power BI report and a Streamlit app built on these tables show the same numbers.
+
+| Model | Grain | Answers |
+|---|---|---|
+| `rpt_sales_monthly` | month × customer state | Revenue, orders, customers and average order value over time |
+| `rpt_category_monthly` | month × product category | Which categories drive revenue, and how they are reviewed |
+| `rpt_delivery_performance` | month × customer state | Delivery time, late rate, and review scores on time vs. late |
+| `rpt_customer_cohorts` | first-order month × months since | Retention curve by acquisition cohort |
+| `rpt_seller_scorecard` | seller | Revenue rank and share, tier, and flags for low ratings or frequent late delivery |
+| `rpt_data_quality_summary` | data quality check | Every known data issue with its count and how it is handled |
+
+Design choices:
+
+- **Every average ships with its sum and count**, so it can be recalculated correctly after rolling up. Averaging the averages would give the wrong answer.
+- **One revenue definition.** Revenue is items plus freight on orders that were not canceled or unavailable, everywhere it appears.
+- **A test ties every reporting table back to the facts.** Revenue, order counts, delivered and late orders, cohort sizes and seller revenue must match the fact tables to the cent, or the build fails.
+- **Partial months are flagged.** The data is sparse before January 2017 and after August 2018, so `is_reporting_month` marks the months a trend chart should use.
+
+### Modeling decisions
+
 Two modeling decisions matter for anyone reporting on this data:
 
 - **Customers.** Olist issues a new `customer_id` for every order, so the 99,441 customer IDs are really 96,096 people. Every customer metric here is built on `customer_unique_id`. Counting `customer_id` would make nearly every customer look like a one-time buyer.
@@ -73,7 +99,7 @@ Two modeling decisions matter for anyone reporting on this data:
 
 ## Testing and data quality
 
-`dbt build` runs 73 data tests: uniqueness and not-null checks on every key, relationship tests between facts and dimensions, accepted-value checks on status and payment fields, and four custom tests. Known source problems are surfaced as warnings with counts rather than hidden, so they stay visible on every run.
+`dbt build` runs 93 data tests: uniqueness and not-null checks on every key and reporting grain, relationship tests between facts and dimensions, accepted-value checks on status and payment fields, and six custom tests, including the reporting tie-out. Known source problems are surfaced as warnings with counts rather than hidden, so they stay visible on every run. The same findings are published as a table, `rpt_data_quality_summary`.
 
 ### Data quality findings
 
@@ -129,7 +155,7 @@ The Olist dataset is a fixed snapshot, so the weekly run doesn't bring in new or
 
 ## Outputs
 
-`exports/` holds the mart tables as Parquet files. They are the shared input for a companion Power BI report and Streamlit app, so mart table and column names are treated as a contract.
+`exports/` holds the mart and reporting tables as Parquet files. They are the shared input for a companion Power BI report and Streamlit app, so table and column names are treated as a contract. Power BI imports the star schema and builds its own semantic model on it; the Streamlit app reads the reporting tables directly.
 
 ## Project structure
 
@@ -143,7 +169,8 @@ The Olist dataset is a fixed snapshot, so the weekly run doesn't bring in new or
 │   ├── intermediate/          # order-level rollups and enrichment
 │   └── marts/
 │       ├── core/              # fct_orders, fct_order_items, dim_*
-│       └── quality/           # dq_order_reconciliation
+│       ├── quality/           # dq_order_reconciliation
+│       └── reporting/         # rpt_* tables for BI tools
 ├── tests/                     # custom data tests
 ├── macros/
 ├── exports/                   # Parquet outputs

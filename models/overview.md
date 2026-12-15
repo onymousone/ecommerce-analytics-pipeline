@@ -15,6 +15,8 @@ Raw CSVs are loaded into DuckDB, then modeled in three layers:
 - **marts**: `fct_orders`, `fct_order_items`, `dim_customers`,
   `dim_sellers`, `dim_products`, `dim_date`, plus the
   `dq_order_reconciliation` data quality table
+- **reporting**: pre-aggregated `rpt_` tables that Power BI and Streamlit
+  read directly, each tested to tie back to the fact tables
 
 Every model has a description and a declared grain, and every key is
 tested. Click the blue icon at the bottom right to open the lineage graph.
