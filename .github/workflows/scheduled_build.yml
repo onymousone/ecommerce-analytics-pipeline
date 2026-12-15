@@ -1,0 +1,85 @@
+name: Scheduled build
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: scheduled-build
+  cancel-in-progress: false
+
+env:
+  DBT_PROFILES_DIR: .
+  DO_NOT_TRACK: "1"
+
+jobs:
+  build:
+    name: Build, test and generate docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Cache raw data
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: olist-raw-v1
+
+      - name: Ingest raw data
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: python scripts/ingest.py
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Build and test models
+        run: dbt build
+
+      - name: Export marts to Parquet
+        run: python scripts/export_marts.py
+
+      - name: Generate docs site
+        run: |
+          dbt docs generate --static
+          mkdir -p _site
+          cp target/static_index.html _site/index.html
+
+      - name: Upload run results and exports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-run-${{ github.run_number }}
+          path: |
+            target/run_results.json
+            exports/*.parquet
+          if-no-files-found: ignore
+
+      - name: Upload docs site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy-docs:
+    name: Publish docs to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
