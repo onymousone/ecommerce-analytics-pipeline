@@ -1,0 +1,61 @@
+models:
+  - name: int_order_items_aggregated
+    description: "Item counts and amounts rolled up to the order. Grain: one row per order_id that has items."
+    columns:
+      - name: order_id
+        description: Order identifier.
+        data_tests: [unique, not_null]
+      - name: item_count
+        description: Number of items in the order.
+      - name: seller_count
+        description: Number of distinct sellers in the order.
+      - name: product_count
+        description: Number of distinct products in the order.
+      - name: items_subtotal
+        description: Sum of item prices (BRL).
+      - name: freight_total
+        description: Sum of freight charges (BRL).
+      - name: order_total
+        description: Items subtotal plus freight (BRL).
+
+  - name: int_order_payments_aggregated
+    description: "Payments rolled up to the order. Grain: one row per order_id that has payments."
+    columns:
+      - name: order_id
+        description: Order identifier.
+        data_tests: [unique, not_null]
+      - name: payment_total
+        description: Sum of all payments (BRL).
+      - name: payment_count
+        description: Number of payment records.
+      - name: max_installments
+        description: Largest installment count used.
+      - name: primary_payment_type
+        description: Payment method with the largest amount.
+      - name: used_voucher
+        description: True if any payment was a voucher.
+
+  - name: int_orders_enriched
+    description: >
+      Orders joined to the person-level customer key, item and payment totals,
+      and the latest review, with delivery metrics added. Grain: one row per
+      order_id.
+    columns:
+      - name: order_id
+        description: Order identifier.
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: Person-level customer key.
+        data_tests: [not_null]
+      - name: is_sale
+        description: False for canceled and unavailable orders, which never became a sale.
+      - name: is_delivered
+        description: Status is delivered and a delivery date is recorded.
+      - name: days_to_deliver
+        description: Whole days from purchase to delivery.
+      - name: days_vs_estimate
+        description: Delivery date minus promised date, in days. Negative means early.
+      - name: is_late
+        description: Delivered after the promised date. Null if not delivered.
+      - name: customer_order_number
+        description: Order sequence for the customer (1 = first order).
